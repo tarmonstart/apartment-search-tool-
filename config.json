@@ -82,6 +82,14 @@
     "_note": "reklama.lv classifieds, Rīga rentals, 20 per page. Survivors of the basic filters get a deep read for district, full text and gallery."
   },
 
+  "energy": {
+    "enabled": true,
+    "maxAgeDays": 14,
+    "heatTariffEurMwh": 96.33,
+    "heatVat": 0.12,
+    "electricityEurKwh": 0.2415,
+    "_note": "Heating per flat = the building's measured heat use (kWh/m² a year, Rīga open data 'Rīgas daudzdzīvokļu māju apkures energoefektivitātes rādītāji', data.gov.lv, CC BY 4.0) × the flat's m² × Rīgas siltums' tariff (read from rs.lv each run; heatTariffEurMwh is only the fallback, excl. VAT) + 12% VAT. Hot water is not included. Electricity is an estimate: 130–230 kWh a month by flat size (national average 178, CSP 2025) at electricityEurKwh (Eurostat 2026-S1 household price for Latvia, all-in). Cached in state/energy.json."
+  },
   "pois": {
     "enabled": true,
     "maxAgeDays": 7,

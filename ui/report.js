@@ -135,9 +135,19 @@
   function fold(s) {
     return String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
   }
+  // Bills on top of the rent (lib/energy.js): heating measured per building,
+  // electricity estimated. For sorting only, a flat whose building is not in
+  // the city's data counts a typical building's heating (120 kWh/m² a year).
+  var EN = META.energy || null;
+  function typicalHeat(l) {
+    return EN && l.area ? l.area * 120 * EN.heatEurMwh / 1000 * (1 + EN.heatVat) * 0.177 : 0;
+  }
   DATA.forEach(function (l) {
     l._hay = fold([l.street, l.district, l.title, l.description, l.source].join(" "));
     l._fresh = Date.parse(l.firstSeen || l.date || 0) || 0;
+    var e = l.en;
+    l._bills = !e ? 0 : (l.utilities === "included" ? 0 : e.heatWinter != null ? e.heatWinter : typicalHeat(l)) + (e.elec || 0);
+    l._allin = l.price == null ? null : l.price + l._bills;
   });
 
   function passes(l) {
@@ -157,6 +167,7 @@
       if (f === "reno" && l.renovation !== "renovated") return false;
       if (f === "furn" && l.furnished !== "furnished") return false;
       if (f === "photos" && !(l.img && l.img.p && l.img.p.length)) return false;
+      if (f === "eff" && !(l.en && /^[A-D]/.test(l.en.cls || ""))) return false;
     }
     if (F.q) {
       var words = fold(F.q).split(/\s+/).filter(Boolean);
@@ -169,6 +180,7 @@
     cheap: function (a, b) { return (a.price == null ? 1e9 : a.price) - (b.price == null ? 1e9 : b.price); },
     ppm: function (a, b) { return (a.pricePerM2 == null ? 1e9 : a.pricePerM2) - (b.pricePerM2 == null ? 1e9 : b.pricePerM2); },
     big: function (a, b) { return (b.area || 0) - (a.area || 0); },
+    allin: function (a, b) { return (a._allin == null ? 1e9 : a._allin) - (b._allin == null ? 1e9 : b._allin); },
   };
 
   function activeCount() {
@@ -223,6 +235,7 @@
     basket: '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9h16l-1.6 9.2a2 2 0 0 1-2 1.8H7.6a2 2 0 0 1-2-1.8z"/><path d="M9 9l3-5 3 5"/></svg>',
     sort: '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4v16M3.5 7.5 7 4l3.5 3.5M17 20V4M13.5 16.5 17 20l3.5-3.5"/></svg>',
     ext: '<svg class="ic ext" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8"/></svg>',
+    user: '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20c1.4-3.6 4.2-5.4 7.5-5.4s6.1 1.8 7.5 5.4"/></svg>',
     up: '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg>',
     left: '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>',
     right: '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>',
@@ -240,6 +253,34 @@
     if (n.t) bits.push('<span class="near-i" title="Nearest tram stop' + (n.t[0] ? ": " + esc(n.t[0]) : "") + '"><i class="poi-dot t">T</i><b>' + dist(n.t[1]) + "</b></span>");
     if (n.b) bits.push('<span class="near-i" title="Nearest bus stop' + (n.b[0] ? ": " + esc(n.b[0]) : "") + '"><i class="poi-dot b">B</i><b>' + dist(n.b[1]) + "</b></span>");
     return bits.length ? '<div class="near">' + bits.join("") + "</div>" : "";
+  }
+  // "[D] Bills ≈ €132/mo in winter": one line, the rest on tap
+  var CLS_TXT = { A: "very efficient", B: "efficient", C: "fairly efficient", D: "average", E: "wasteful", F: "very wasteful" };
+  function eur(n) { return "€" + Math.round(n); }
+  function billsHTML(l) {
+    var e = l.en; if (!e || !EN) return "";
+    var c = (e.cls || "").charAt(0);
+    var badge = c ? '<i class="ecls c' + esc(c) + '" title="Building energy class ' + esc(e.cls) + '">' + esc(e.cls) + "</i>"
+                  : '<i class="ecls cX" aria-hidden="true">?</i>';
+    var inc = l.utilities === "included";
+    var head = inc ? "Heating in the rent · power ≈ <b>" + eur(e.elec) + "</b>/mo"
+      : e.heatWinter != null ? "Bills ≈ <b>" + eur(e.heatWinter + e.elec) + "</b>/mo in winter"
+      : e.own ? "Own heating · power ≈ <b>" + eur(e.elec) + "</b>/mo"
+      : "Power ≈ <b>" + eur(e.elec) + "</b>/mo · heating unknown";
+    var more = [];
+    if (e.heatWinter != null && !inc)
+      more.push("<b>Heating ≈ " + eur(e.heatWinter) + "</b> in a winter month, about " + eur(e.heatYear) + " a year.");
+    if (e.kwh)
+      more.push("The building used " + e.kwh + " kWh per m² a year on heating: class " + esc(e.cls) + ", " + CLS_TXT[c] +
+        (e.cmp ? " (" + Math.abs(e.cmp) + "% " + (e.cmp > 0 ? "more" : "less") + " than similar buildings)" : "") + "." +
+        (e.built || e.reno ? " " + [e.built ? "Built " + e.built : "", e.reno ? "renovated: " + esc(e.reno) : ""].filter(Boolean).join(", ") + "." : ""));
+    else if (e.own) more.push("The ad says the flat has its own gas, electric or stove heating, so winter bills depend on the flat. Ask the landlord.");
+    else more.push("This building isn’t in Rīga’s district-heating data (it may have its own boiler). Ask the landlord what winter bills run to.");
+    more.push("<b>Electricity ≈ " + eur(e.elec) + "</b> a month: typical use for a flat this size at €" + EN.elecEurKwh + "/kWh.");
+    more.push('<span class="src">Hot water, water and the building fee are extra.' +
+      (e.kwh ? " Heating: Rīga open data for " + esc(e.bld) + " × " + esc(l.area) + " m² × Rīgas siltums €" + EN.heatEurMwh + "/MWh + VAT." : "") + "</span>");
+    return '<details class="bills"><summary>' + badge + "<span>" + head + "</span></summary>" +
+      '<div class="bills-more">' + more.map(function (x) { return "<p>" + x + "</p>"; }).join("") + "</div></details>";
   }
   function cardHTML(l) {
     // the large rendition everywhere: the small one was blurry on desktop
@@ -280,6 +321,7 @@
         '<button class="addr" type="button"' + (l.lat != null ? "" : " disabled") + ">" +
           ICON.pin + esc(l.street || "no address") + (l.district && l.district !== "Rīga" ? ", " + esc(l.district) : "") + "</button>" +
         nearHTML(l) +
+        billsHTML(l) +
         (tags.length ? '<div class="tags">' + tags.join("") + "</div>" : "") +
         (l.description ? '<p class="desc">' + esc(l.description) + "</p>" : "") +
         '<div class="links">' + links.map(function (a) {
@@ -325,6 +367,7 @@
     paintCounts();
     paintChips();
     paintEmpty();
+    if (typeof paintSwipeCount === "function") paintSwipeCount();
     if (!$("#map").hidden) plotMap();
     if (typeof pump === "function") pump();
   }
@@ -393,10 +436,10 @@
     if (F.area != null) c.push(["area", "≥ " + F.area + " m²"]);
     if (F.zones.length) c.push(["zones", zonesLabel()]);
     if (F.districts.length) c.push(["districts", F.districts.length > 2 ? F.districts.slice(0, 2).join(", ") + " +" + (F.districts.length - 2) : F.districts.join(", ")]);
-    var FL = { fresh: "last 3 days", util: "utilities incl.", reno: "renovated", furn: "furnished", photos: "has photos" };
+    var FL = { fresh: "last 3 days", util: "utilities incl.", reno: "renovated", furn: "furnished", photos: "has photos", eff: "efficient building" };
     F.flags.forEach(function (f) { c.push(["flag:" + f, FL[f] || f]); });
     if (F.q) c.push(["q", "“" + F.q + "”"]);
-    var sortTxt = { new: "newest", cheap: "cheapest", ppm: "€/m²", big: "biggest" }[F.sort];
+    var sortTxt = { new: "newest", cheap: "cheapest", ppm: "€/m²", big: "biggest", allin: "rent + bills" }[F.sort];
     $("#chips").innerHTML = c.map(function (x) {
       return '<button class="chip" type="button" data-k="' + esc(x[0]) + '">' + esc(x[1]) + ' <b>×</b></button>';
     }).join("") + '<button class="chip sort" type="button" data-k="sort">' + ICON.sort + esc(sortTxt) + "</button>";
@@ -1052,10 +1095,224 @@
 
   $("#toastUndo").addEventListener("click", function () {
     if (!undoSnap) return;
-    restore(undoSnap); undoSnap = null; $("#toast").hidden = true; render(true);
+    restore(undoSnap); undoSnap = null; $("#toast").hidden = true;
+    if (!dropUndo()) render(true); else paintCountsOnly();
   });
 
   $("#mapBtn").addEventListener("click", function () { openMap(null); });
+
+  // ------------------------------------------------------------ swipe mode
+  // The unviewed flats one at a time, full screen: swipe right (or ♥) to like,
+  // left (or ✕) to pass, tap the photo's right side for the next photo, its
+  // left side for the previous one. Flats new in the last 3 days come first,
+  // as one round to clear; the older unviewed ones are an optional second.
+  // Built for a phone: the photo is the screen, everything else is one line.
+  var NEW_MS = 3 * 864e5;
+  var drop = { q: [], i: 0, ph: 0, end: 0, nNew: 0, liked: 0, passed: 0, hist: [], round2: false };
+  function unviewedQueue() {
+    return DATA.filter(function (l) { return passes(l) && stateOf(l) === "todo"; }).sort(SORTS.new);
+  }
+  function paintSwipeCount() {
+    var now = Date.now(), n = 0;
+    DATA.forEach(function (l) { if (now - l._fresh < NEW_MS && passes(l) && stateOf(l) === "todo") n++; });
+    var b = $("#swipeCount"); b.textContent = n; b.hidden = !n;
+  }
+  function openDrop() {
+    drop.q = unviewedQueue();
+    if (!drop.q.length) { toast("Nothing unviewed to swipe through"); return; }
+    var now = Date.now();
+    drop.nNew = drop.q.filter(function (l) { return now - l._fresh < NEW_MS; }).length;
+    drop.end = drop.nNew || drop.q.length;
+    drop.i = 0; drop.ph = 0; drop.liked = 0; drop.passed = 0; drop.hist = []; drop.round2 = !drop.nNew;
+    $("#drop").hidden = false;
+    document.body.classList.add("noscroll");
+    overlayOpened("drop");
+    paintDrop();
+  }
+  function closeDrop(fromHistory) {
+    if ($("#drop").hidden) return;
+    $("#drop").hidden = true;
+    document.body.classList.remove("noscroll");
+    if (fromHistory !== true) overlayClosedByUI("drop");
+    render(true);
+  }
+  CLOSERS.drop = closeDrop;
+
+  function dropMeta(l) {
+    var bits = [], e = l.en;
+    if (e && EN) {
+      var c = (e.cls || "").charAt(0);
+      var badge = c ? '<i class="ecls c' + esc(c) + '">' + esc(e.cls) + "</i>" : "";
+      if (l.utilities === "included") bits.push(badge + "Heating in the rent");
+      else if (e.heatWinter != null) bits.push(badge + "Bills ≈ <b>" + eur(e.heatWinter + e.elec) + "</b>/mo in winter");
+      else if (e.own) bits.push("Own heating");
+    }
+    if (l.near && l.near.g) bits.push(ICON.basket + esc(l.near.g[0]) + " <b>" + dist(l.near.g[1]) + "</b>");
+    return bits.length ? '<div class="dmeta">' + bits.map(function (b) { return "<span>" + b + "</span>"; }).join("") + "</div>" : "";
+  }
+  function dropCardHTML(l, under) {
+    var ps = photos(l), n = ps.length, k = under ? 0 : Math.min(drop.ph, Math.max(0, n - 1));
+    var segs = "";
+    if (!under && n > 1) {
+      segs = '<div class="dsegs" aria-hidden="true">' + (n <= 12
+        ? ps.map(function (p, j) { return "<i" + (j <= k ? ' class="on"' : "") + "></i>"; }).join("")
+        : "<span>" + (k + 1) + " / " + n + "</span>") + "</div>";
+    }
+    var facts = [];
+    if (l.rooms != null) facts.push(roomsTxt(l.rooms));
+    if (l.area != null) facts.push(l.area + " m²");
+    if (l.floor) facts.push("floor " + esc(l.floor));
+    return '<article class="dcard' + (under ? " under" : "") + '" data-id="' + esc(l.id) + '"' + (under ? ' aria-hidden="true"' : "") + ">" +
+      '<div class="dph">' +
+        (n ? '<img src="' + esc(imgUrl(l.img.k, ps[k], "card")) + '" alt="' + (under ? "" : "Photo " + (k + 1) + " of " + n) + '" draggable="false">'
+           : '<div class="nophoto">No photos</div>') +
+        segs +
+        (under ? "" : '<span class="dstamp yes" aria-hidden="true">Like</span><span class="dstamp no" aria-hidden="true">Pass</span>') +
+        '<div class="dshade">' +
+          '<div class="dprice">' + (l.price == null ? "—" : esc(l.price) + " €") +
+            (l.pricePerM2 != null ? "<small>" + esc(l.pricePerM2) + " €/m²</small>" : "") + "</div>" +
+          '<div class="dline">' + facts.join(" · ") + "</div>" +
+          '<div class="dline">' + esc(l.street || "no address") + (l.district && l.district !== "Rīga" ? ", " + esc(l.district) : "") + "</div>" +
+        "</div>" +
+      "</div>" + (under ? "" : dropMeta(l)) +
+    "</article>";
+  }
+  function paintDrop() {
+    var done = drop.i >= drop.end;
+    $("#dropStage").hidden = done;
+    $("#dropActions").hidden = done;
+    $("#dropDone").hidden = !done;
+    $("#dropBar").style.width = (Math.min(drop.i, drop.end) / (drop.end || 1) * 100) + "%";
+    $("#dropCount").textContent = done ? "" : (drop.i + 1) + " / " + drop.end + (drop.round2 ? "" : " new");
+    if (done) { paintDropDone(); return; }
+    var l = drop.q[drop.i], nx = drop.i + 1 < drop.end ? drop.q[drop.i + 1] : null;
+    $("#dropStage").innerHTML = (nx ? dropCardHTML(nx, true) : "") + dropCardHTML(l, false);
+    $("#dropOpen").href = safeUrl(l.url);
+    // warm up the next photo of this flat and the first of the next flat
+    var ps = photos(l);
+    if (ps[drop.ph + 1]) new Image().src = imgUrl(l.img.k, ps[drop.ph + 1], "card");
+    if (nx && photos(nx)[1]) new Image().src = imgUrl(nx.img.k, photos(nx)[1], "card");
+  }
+  function today() { var d = new Date(); return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate(); }
+  function streakAfterClear() {
+    var s = load("rr2.streak", null) || { last: null, n: 0 };
+    var y = new Date(Date.now() - 864e5), yd = y.getFullYear() + "-" + (y.getMonth() + 1) + "-" + y.getDate();
+    if (s.last !== today()) { s.n = s.last === yd ? s.n + 1 : 1; s.last = today(); save("rr2.streak", s); }
+    return s.n;
+  }
+  function paintDropDone() {
+    var rest = drop.q.length - drop.end;
+    var cleared = !drop.round2 && drop.nNew > 0;
+    var streak = cleared ? streakAfterClear() : 0;
+    $("#dropDone").innerHTML =
+      '<svg class="dd-mark" viewBox="0 0 64 64" aria-hidden="true"><rect x="6" y="6" width="52" height="52" rx="6" fill="none" stroke="currentColor" stroke-width="3"/><path d="M32 6v52M6 32h52" stroke="currentColor" stroke-width="3"/><rect x="10" y="10" width="18" height="18" rx="2" class="lit"/><rect x="36" y="10" width="18" height="18" rx="2" class="lit"/><rect x="10" y="36" width="18" height="18" rx="2" class="lit"/><rect x="36" y="36" width="18" height="18" rx="2" class="lit"/></svg>' +
+      "<h2>" + (cleared ? "All new flats seen" : "All caught up") + "</h2>" +
+      "<p>" + drop.liked + " liked · " + drop.passed + " passed" + (streak > 1 ? " · " + streak + " days in a row" : "") + "</p>" +
+      '<div class="dd-acts">' +
+        (rest > 0 ? '<button id="dropMore" class="btn" type="button">Keep going: ' + rest + " older unviewed</button>" : "") +
+        '<button id="dropBack" class="btn primary" type="button">Back to the list</button>' +
+      "</div>";
+  }
+  function dropAct(v, card, from) {
+    var l = drop.q[drop.i]; if (!l || drop.busy) return;
+    drop.busy = true;
+    var snap = snapshot(l);
+    setVerdict(l, v);
+    drop.hist.push(v);
+    if (v === "like") drop.liked++; else drop.passed++;
+    card = card || $("#dropStage .dcard:not(.under)");
+    var dir = v === "like" ? 1 : -1, x = from || 0;
+    if (card) {
+      card.classList.add("flying");
+      card.style.transform = "translateX(" + (dir * (innerWidth + 120)) + "px) rotate(" + (dir * 22) + "deg)";
+      card.querySelector(".dstamp." + (v === "like" ? "yes" : "no")).style.opacity = 1;
+    }
+    setTimeout(function () { drop.busy = false; drop.i++; drop.ph = 0; paintDrop(); }, card ? 230 : 0);
+    toast(v === "like" ? "Saved to Liked" : "Moved to Disliked", snap);
+    paintCountsOnly();
+  }
+  function dropUndo() {
+    if ($("#drop").hidden || !drop.hist.length) return false;
+    var v = drop.hist.pop();
+    if (v === "like") drop.liked--; else drop.passed--;
+    drop.i = Math.max(0, drop.i - 1); drop.ph = 0;
+    paintDrop();
+    return true;
+  }
+  function dropPhoto(step) {
+    var l = drop.q[drop.i], n = photos(l).length;
+    if (n < 2) return;
+    var k = Math.max(0, Math.min(n - 1, drop.ph + step));
+    if (k === drop.ph) return;
+    drop.ph = k;
+    var card = $("#dropStage .dcard:not(.under)");
+    var img = card && card.querySelector(".dph img");
+    if (img) { img.src = imgUrl(l.img.k, photos(l)[k], "card"); img.alt = "Photo " + (k + 1) + " of " + n; }
+    var segs = card && card.querySelector(".dsegs");
+    if (segs) {
+      if (segs.querySelector("span")) segs.querySelector("span").textContent = (k + 1) + " / " + n;
+      else $$("i", segs).forEach(function (s, j) { s.classList.toggle("on", j <= k); });
+    }
+    if (photos(l)[k + 1]) new Image().src = imgUrl(l.img.k, photos(l)[k + 1], "card");
+  }
+
+  // drag the top card: past a third of its width (or flicked) it goes
+  var dDrag = null;
+  $("#dropStage").addEventListener("pointerdown", function (e) {
+    var card = e.target.closest(".dcard:not(.under)"); if (!card || drop.busy) return;
+    dDrag = { card: card, x: e.clientX, y: e.clientY, t: Date.now(), dx: 0, moved: false, id: e.pointerId };
+    card.classList.remove("back");
+    try { card.setPointerCapture(e.pointerId); } catch (err) {}
+  });
+  $("#dropStage").addEventListener("pointermove", function (e) {
+    if (!dDrag || e.pointerId !== dDrag.id) return;
+    var dx = e.clientX - dDrag.x, dy = e.clientY - dDrag.y;
+    if (!dDrag.moved && Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+    dDrag.moved = true; dDrag.dx = dx;
+    dDrag.card.style.transform = "translateX(" + dx + "px) translateY(" + (dy * 0.15) + "px) rotate(" + (dx / 18) + "deg)";
+    var p = Math.max(-1, Math.min(1, dx / 110));
+    dDrag.card.querySelector(".dstamp.yes").style.opacity = Math.max(0, p);
+    dDrag.card.querySelector(".dstamp.no").style.opacity = Math.max(0, -p);
+  });
+  function endDropDrag(e) {
+    if (!dDrag || e.pointerId !== dDrag.id) return;
+    var d = dDrag; dDrag = null;
+    if (!d.moved) {
+      // a tap: photo sides step the photos (the card holds the pointer
+      // capture, so the target is the card: go by where the tap landed)
+      var ph = d.card.querySelector(".dph");
+      if (ph && e.type === "pointerup") {
+        var r = ph.getBoundingClientRect();
+        if (e.clientY >= r.top && e.clientY <= r.bottom) dropPhoto(e.clientX - r.left < r.width * 0.35 ? -1 : 1);
+      }
+      return;
+    }
+    var w = d.card.getBoundingClientRect().width, v = Math.abs(d.dx) / Math.max(1, Date.now() - d.t);
+    if (Math.abs(d.dx) > w * 0.33 || (Math.abs(d.dx) > 50 && v > 0.6)) { dropAct(d.dx > 0 ? "like" : "discard", d.card, d.dx); return; }
+    d.card.classList.add("back");
+    d.card.style.transform = "";
+    $$(".dstamp", d.card).forEach(function (s) { s.style.opacity = ""; });
+  }
+  $("#dropStage").addEventListener("pointerup", endDropDrag);
+  $("#dropStage").addEventListener("pointercancel", endDropDrag);
+
+  $("#swipeBtn").addEventListener("click", openDrop);
+  $("#dropClose").addEventListener("click", function () { closeDrop(); });
+  $("#dropYes").addEventListener("click", function () { dropAct("like"); });
+  $("#dropNo").addEventListener("click", function () { dropAct("discard"); });
+  $("#dropOpen").addEventListener("click", function () { var l = drop.q[drop.i]; if (l) markSeen(l); });
+  $("#dropDone").addEventListener("click", function (e) {
+    if (e.target.closest("#dropBack")) closeDrop();
+    else if (e.target.closest("#dropMore")) { drop.end = drop.q.length; drop.round2 = true; paintDrop(); }
+  });
+  document.addEventListener("keydown", function (e) {
+    if ($("#drop").hidden || !lb.hidden) return;
+    if (e.key === "Escape") closeDrop();
+    else if (e.key === "ArrowRight") dropAct("like");
+    else if (e.key === "ArrowLeft") dropAct("discard");
+    else if (e.key === "ArrowDown" || e.key === " ") { e.preventDefault(); dropPhoto(1); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); dropPhoto(-1); }
+  });
 
   document.addEventListener("keydown", function (e) {
     if (e.key === "Escape") {
@@ -1145,13 +1402,16 @@
     if (!b) return;
     b.hidden = !FB;
     if (cloud.user) {
-      b.textContent = (cloud.user.displayName || cloud.user.email || "Signed in").split(" ")[0];
+      var who = (cloud.user.displayName || cloud.user.email || "Signed in").split(" ")[0];
+      b.innerHTML = ICON.user + '<span class="hide-sm">' + esc(who) + "</span>";
+      b.setAttribute("aria-label", "Signed in as " + who);
       b.classList.add("signed");
       b.title = "Synced to " + (cloud.user.email || "your account") + " · tap to sign out";
       $("#saveNote").textContent = msg || ("Your votes and views are saved to your Google account (" +
         (cloud.user.email || "signed in") + ") and sync between your devices.");
     } else {
-      b.textContent = "Sign in";
+      b.innerHTML = ICON.user + '<span class="hide-sm">Sign in</span>';
+      b.setAttribute("aria-label", "Sign in");
       b.classList.remove("signed");
       b.title = "Sign in with Google to keep your votes in your account";
       if (msg) $("#saveNote").textContent = msg; else paintSaveNote();

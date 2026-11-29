@@ -80,6 +80,24 @@ free, with your PC switched off.
   kind. Opening one flat on the map draws dashed lines to its nearest three.
   The stores and stops come from OpenStreetMap (Overpass API), re-fetched weekly into
   `state/pois.json`.
+- **Bills on top of the rent:** each card has one line, e.g. *[E] Bills ≈ €132/mo in winter*;
+  tap it for the breakdown. Heating is measured, not guessed: Rīga's open dataset
+  *Rīgas daudzdzīvokļu māju apkures energoefektivitātes rādītāji* (data.gov.lv, CC BY 4.0,
+  Rīga Energy Agency with Rīgas siltums metering) gives every district-heated apartment
+  building's heat use in kWh per m² a year and an energy class A–F. A flat's heating ≈
+  that × its m² × Rīgas siltums' tariff (read from rs.lv each run; €96.33/MWh + 12% VAT
+  from 1 Dec 2026), spread over the year by Rīga's heating-degree days. Electricity is an
+  estimate: typical use for the flat's size (national average 178 kWh a month, CSP 2025) at
+  Latvia's all-in household price (Eurostat 2026-S1, €0.2415/kWh). Hot water and the
+  building fee are not included. Flats whose ad mentions their own gas or electric heating
+  say so instead; buildings not in the city's data show no heating guess. Sort by
+  *Rent + winter bills*, or keep only *Efficient building (A–D)*. Cached in
+  `state/energy.json` (refreshed every 14 days); settings under `energy` in `config.json`.
+- **Swipe mode** (the stacked-cards button in the header, with the count of new flats):
+  the unviewed flats one at a time, full screen. Swipe right or ♥ to like, left or ✕ to
+  pass, tap the photo's right or left side to step through photos, ↗ opens the ad. Flats
+  new in the last 3 days come first as one round; then you can keep going through the older
+  unviewed ones. Undo is in the message at the top; the back gesture closes it.
 - **Back gesture** closes whatever is open (photos, filters, map) instead of leaving the
   page. The header tucks away while you scroll down and returns on the slightest scroll
   up; each tab remembers where you were; far down, a button takes you back to the top.

@@ -36,6 +36,7 @@ const { geocodeAll } = require("./lib/geocode");
 const { loadUserState, saveUserState, spreadVerdicts, countVerdicts } = require("./lib/state");
 const { writeHTML, writeCSV } = require("./lib/report");
 const { loadPois, attachNearest } = require("./lib/pois");
+const { loadEnergy, attachEnergy } = require("./lib/energy");
 const { roomRentalHit } = require("./lib/detect");
 
 const ARGS = new Set(process.argv.slice(2));
@@ -270,6 +271,22 @@ async function collectAll() {
     if (pois) log(`  nearest store & stops worked out for ${withNear} flats`);
   }
 
+  // What heating and electricity will cost on top of the rent: heating from
+  // Rīga's open data on every district-heated building (measured kWh/m²) at
+  // Rīgas siltums' tariff, electricity as an estimate. See lib/energy.js.
+  let energyMeta = null;
+  if (!CONFIG.energy || CONFIG.energy.enabled !== false) {
+    const energy = await loadEnergy(ROOT, CONFIG.energy || {}, { log, network: !REPORT_ONLY });
+    const st = attachEnergy(list, energy, CONFIG.energy || {});
+    log(`  heating estimate for ${st.matched} flats · ${st.own} heated by gas / electricity in the flat · ${st.none} not in the city's data`);
+    if (energy) energyMeta = {
+      heatEurMwh: energy.tariff.eurMwh,
+      heatVat: (CONFIG.energy && CONFIG.energy.heatVat != null) ? CONFIG.energy.heatVat : 0.12,
+      elecEurKwh: (CONFIG.energy && CONFIG.energy.electricityEurKwh) || 0.2415,
+      dataModified: energy.modified ? String(energy.modified).slice(0, 10) : null,
+    };
+  }
+
   // Carry each verdict onto every id in its cluster, so collapsing posts can
   // never orphan a decision the user made about one of them.
   const healed = spreadVerdicts(list, userState);
@@ -291,6 +308,7 @@ async function collectAll() {
   const withPhotos = list.filter((l) => (l.photoRefs || []).length).length;
 
   const meta = {
+    energy: energyMeta,
     // the cloud runner is on UTC; the reader is in Rīga
     generated: new Date().toLocaleString("en-GB", {
       timeZone: "Europe/Riga", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit",
