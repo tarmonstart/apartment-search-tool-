@@ -81,18 +81,30 @@ free, with your PC switched off.
   The stores and stops come from OpenStreetMap (Overpass API), re-fetched weekly into
   `state/pois.json`.
 - **Bills on top of the rent:** each card has one line, e.g. *[E] Bills ≈ €132/mo in winter*;
-  tap it for the breakdown. Heating is measured, not guessed: Rīga's open dataset
-  *Rīgas daudzdzīvokļu māju apkures energoefektivitātes rādītāji* (data.gov.lv, CC BY 4.0,
-  Rīga Energy Agency with Rīgas siltums metering) gives every district-heated apartment
-  building's heat use in kWh per m² a year and an energy class A–F. A flat's heating ≈
-  that × its m² × Rīgas siltums' tariff (read from rs.lv each run; €96.33/MWh + 12% VAT
-  from 1 Dec 2026), spread over the year by Rīga's heating-degree days. Electricity is an
-  estimate: typical use for the flat's size (national average 178 kWh a month, CSP 2025) at
-  Latvia's all-in household price (Eurostat 2026-S1, €0.2415/kWh). Hot water and the
-  building fee are not included. Flats whose ad mentions their own gas or electric heating
-  say so instead; buildings not in the city's data show no heating guess. Sort by
-  *Rent + winter bills*, or keep only *Efficient building (A–D)*. Cached in
-  `state/energy.json` (refreshed every 14 days); settings under `energy` in `config.json`.
+  tap it for the breakdown and where every number comes from. For each flat the best
+  source available wins:
+  1. **Measured** — the building's heat use, 3–5 year average, from Rīga's open data
+     (*Rīgas daudzdzīvokļu māju apkures energoefektivitātes rādītāji*, data.gov.lv, CC BY 4.0):
+     kWh per m² a year and an energy class A–F for ≈5,150 district-heated buildings.
+  2. **Last winter's meters** — Rīgas siltums' monthly tables of metered heat per building
+     (≈7,400 addresses; Dec–Feb, hot water included) ÷ the building's flats' floor area from
+     the cadastre. Shown as an extra line where a building also has (1).
+  3. **Energy certificate** — the BIS register (data.gov.lv, CC0): ≈5,150 Rīga residential
+     addresses, measured or calculated, including new builds.
+  4. **Typical** — no data for the building itself: the median of the measured buildings of
+     the same age and wall type (joined to the State Land Service cadastre by building number),
+     e.g. 1961–75 panel ≈112 kWh/m², 1946–60 brick ≈145, 2006+ ≈56–64.
+  Flats that heat themselves — the ad says so, or the cadastre records local heating — get
+  their heat demand at the household gas price (Eurostat 2026-S1, €0.081/kWh, 90% boiler)
+  or electricity; stove-heated ones say so. Heating = kWh/m² × the flat's m² × Rīgas siltums'
+  tariff (read from rs.lv each run; €96.33/MWh + 12% VAT from 1 Dec 2026), spread over the
+  year by Rīga's heating-degree days. Electricity is typical use for the flat's size
+  (CSP 2025: 178 kWh/month on average) at €0.2415/kWh (Eurostat 2026-S1). Where the ad
+  itself names utility costs, the details show them too. Hot water (except in the meter
+  figure) and the building fee are not included. Sort by *Rent + winter bills*, or keep only
+  *Efficient building (A–D)*. Caches: `state/energy.json`, `state/certs.json`,
+  `state/rs.json`, `state/buildings.json` (the cadastre is a ≈280 MB download, monthly; the
+  workflow installs `pdftotext` for the meter tables). Settings under `energy` in `config.json`.
 - **Swipe mode** (the stacked-cards button in the header, with the count of new flats):
   the unviewed flats one at a time, full screen. Swipe right or ♥ to like, left or ✕ to
   pass, tap the photo's right or left side to step through photos, ↗ opens the ad. Flats
@@ -203,6 +215,10 @@ find-rentals.js          orchestrator: collect → filter → deep-read → geoc
 serve.js                 tiny LAN server: phone access + verdicts saved straight to disk
 lib/http.js              fetching: retries, timeouts, gzip, POST, bounded concurrency
 lib/detect.js            utilities / condition / furnishing / room-in-a-shared-flat, from LV / RU / EN copy
+lib/energy.js            heating + electricity per flat: the sources below, best first
+lib/certs.js             energy-certificate register (BIS)
+lib/rsmonthly.js         Rīgas siltums' monthly meter tables (PDF → text)
+lib/buildings.js         Rīga's buildings from the cadastre: year, walls, floors, area, heating type
 lib/sources/sslv.js      ss.lv listing tables + per-ad deep read + galleries
 lib/sources/city24.js    city24 search API
 lib/sources/pplv.js      pp.lv apipub API

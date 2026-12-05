@@ -254,31 +254,63 @@
     if (n.b) bits.push('<span class="near-i" title="Nearest bus stop' + (n.b[0] ? ": " + esc(n.b[0]) : "") + '"><i class="poi-dot b">B</i><b>' + dist(n.b[1]) + "</b></span>");
     return bits.length ? '<div class="near">' + bits.join("") + "</div>" : "";
   }
-  // "[D] Bills ≈ €132/mo in winter": one line, the rest on tap
+  // "[D] Bills ≈ €132/mo in winter": one line, the rest on tap. Where the
+  // number comes from is part of the line when it is not measured for the
+  // building itself (typical / own gas / last winter's meters).
   var CLS_TXT = { A: "very efficient", B: "efficient", C: "fairly efficient", D: "average", E: "wasteful", F: "very wasteful" };
+  var CERT_TXT = { m: "measured", e: "calculated", n: "new build", r: "after renovation", t: "temporary, new building", p: "design stage" };
+  var WALL_TXT = { brick: "brick", panel: "panel", block: "block", wood: "wooden", concrete: "concrete" };
+  var SRC_TAG = { meter: "last winter", typical: "typical", gas: "own gas", electric: "electric" };
   function eur(n) { return "€" + Math.round(n); }
   function billsHTML(l) {
     var e = l.en; if (!e || !EN) return "";
     var c = (e.cls || "").charAt(0);
     var badge = c ? '<i class="ecls c' + esc(c) + '" title="Building energy class ' + esc(e.cls) + '">' + esc(e.cls) + "</i>"
-                  : '<i class="ecls cX" aria-hidden="true">?</i>';
+                  : '<i class="ecls cX" aria-hidden="true">' + (e.heatWinter != null ? "≈" : "?") + "</i>";
     var inc = l.utilities === "included";
+    var tag = SRC_TAG[e.src] ? ' <small class="bsrc">' + SRC_TAG[e.src] + "</small>" : "";
     var head = inc ? "Heating in the rent · power ≈ <b>" + eur(e.elec) + "</b>/mo"
-      : e.heatWinter != null ? "Bills ≈ <b>" + eur(e.heatWinter + e.elec) + "</b>/mo in winter"
-      : e.own ? "Own heating · power ≈ <b>" + eur(e.elec) + "</b>/mo"
+      : e.heatWinter != null ? "Bills ≈ <b>" + eur(e.heatWinter + e.elec) + "</b>/mo in winter" + tag
+      : e.src === "stove" ? "Stove heating · power ≈ <b>" + eur(e.elec) + "</b>/mo"
+      : l.winterUtil != null ? "Ad says bills ≈ <b>" + eur(l.winterUtil) + "</b>/mo in winter"
       : "Power ≈ <b>" + eur(e.elec) + "</b>/mo · heating unknown";
+
     var more = [];
     if (e.heatWinter != null && !inc)
-      more.push("<b>Heating ≈ " + eur(e.heatWinter) + "</b> in a winter month, about " + eur(e.heatYear) + " a year.");
-    if (e.kwh)
-      more.push("The building used " + e.kwh + " kWh per m² a year on heating: class " + esc(e.cls) + ", " + CLS_TXT[c] +
-        (e.cmp ? " (" + Math.abs(e.cmp) + "% " + (e.cmp > 0 ? "more" : "less") + " than similar buildings)" : "") + "." +
-        (e.built || e.reno ? " " + [e.built ? "Built " + e.built : "", e.reno ? "renovated: " + esc(e.reno) : ""].filter(Boolean).join(", ") + "." : ""));
-    else if (e.own) more.push("The ad says the flat has its own gas, electric or stove heating, so winter bills depend on the flat. Ask the landlord.");
-    else more.push("This building isn’t in Rīga’s district-heating data (it may have its own boiler). Ask the landlord what winter bills run to.");
+      more.push("<b>Heating ≈ " + eur(e.heatWinter) + "</b> in a winter month" + (e.heatYear ? ", about " + eur(e.heatYear) + " a year." : "."));
+    var cert = e.certY ? "energy certificate (" + esc(e.certY) + ", " + (CERT_TXT[e.certK] || "calculated") + ")" : "";
+    if (e.src === "city")
+      more.push("Measured: the building used " + e.kwh + " kWh per m² a year on heating (3–5 year average): class " + esc(e.cls) + ", " + CLS_TXT[c] +
+        (e.cmp ? ", " + Math.abs(e.cmp) + "% " + (e.cmp > 0 ? "more" : "less") + " than similar buildings" : "") + ".");
+    else if (e.src === "meter")
+      more.push("Metered: what the building actually used last winter (Dec–Feb, Rīgas siltums), shared out by floor area, hot water included." +
+        (cert ? " Its " + cert + " says class " + esc(e.cls) + "." : ""));
+    else if (e.src === "cert")
+      more.push("From the building’s " + cert + ": " + e.kwh + " kWh per m² a year on heating, class " + esc(e.cls) + ".");
+    else if (e.src === "typical")
+      more.push("No meter data for this building, so this is typical for " + (e.grp ? "a " + esc(e.grp) + " building" : "an apartment building") + " in Rīga: " + e.kwh +
+        " kWh per m² a year (the middle of " + e.n + " measured buildings like it). Real bills can be a third higher or lower.");
+    else if (e.src === "gas" || e.src === "electric")
+      more.push((e.ownBy === "ad" ? "The ad says" : "The land register records") + " the " + (e.ownBy === "ad" ? "flat" : "building") +
+        " heats itself (" + (e.src === "gas" ? "gas" : "electric") + "). Estimated at " + e.kwh + " kWh per m² a year (" +
+        (cert ? "its " + cert : "typical for " + (e.grp ? "a " + esc(e.grp) + " building" : "a Rīga apartment building")) + ") and " +
+        (e.src === "gas" ? "gas at €" + EN.gasEurKwh + "/kWh with a 90% boiler." : "electricity at €" + EN.elecEurKwh + "/kWh."));
+    else if (e.src === "stove")
+      more.push("The ad says it is heated by a stove or fireplace, so the cost depends on firewood. Ask the landlord.");
+    else
+      more.push("This building isn’t in any heating data we have (city meters, energy certificates, land register). Ask the landlord what winter bills run to.");
+    if (e.meterW != null && e.src !== "meter")
+      more.push("Last winter’s meters (Rīgas siltums, Dec–Feb, hot water included) put this flat’s share at ≈ " + eur(e.meterW) + " a month.");
+    var facts = [e.built ? "Built " + e.built : "", WALL_TXT[e.wall] || "", e.floors ? e.floors + (e.floors === 1 ? " floor" : " floors") : "", e.reno ? "renovated: " + esc(e.reno) : ""].filter(Boolean);
+    if (facts.length) { var ft = facts.join(" · "); more.push(ft.charAt(0).toUpperCase() + ft.slice(1) + "."); }
+    if (l.winterUtil != null || l.summerUtil != null)
+      more.push("The ad itself says utilities run to " + (l.summerUtil != null ? eur(l.summerUtil) + " in summer" : "") +
+        (l.summerUtil != null && l.winterUtil != null ? " and " : "") + (l.winterUtil != null ? eur(l.winterUtil) + " in winter" : "") + ".");
     more.push("<b>Electricity ≈ " + eur(e.elec) + "</b> a month: typical use for a flat this size at €" + EN.elecEurKwh + "/kWh.");
-    more.push('<span class="src">Hot water, water and the building fee are extra.' +
-      (e.kwh ? " Heating: Rīga open data for " + esc(e.bld) + " × " + esc(l.area) + " m² × Rīgas siltums €" + EN.heatEurMwh + "/MWh + VAT." : "") + "</span>");
+    more.push('<span class="src">' + (e.src === "meter" ? "" : "Hot water, water and the building fee are extra. ") +
+      (e.bld ? "Building: " + esc(e.bld) + ". " : "") +
+      "Sources: Rīga open data, Rīgas siltums, the BIS energy-certificate register and the State Land Service cadastre; heat at €" +
+      EN.heatEurMwh + "/MWh + VAT.</span>");
     return '<details class="bills"><summary>' + badge + "<span>" + head + "</span></summary>" +
       '<div class="bills-more">' + more.map(function (x) { return "<p>" + x + "</p>"; }).join("") + "</div></details>";
   }
@@ -1144,8 +1176,8 @@
       var c = (e.cls || "").charAt(0);
       var badge = c ? '<i class="ecls c' + esc(c) + '">' + esc(e.cls) + "</i>" : "";
       if (l.utilities === "included") bits.push(badge + "Heating in the rent");
-      else if (e.heatWinter != null) bits.push(badge + "Bills ≈ <b>" + eur(e.heatWinter + e.elec) + "</b>/mo in winter");
-      else if (e.own) bits.push("Own heating");
+      else if (e.heatWinter != null) bits.push(badge + "Bills ≈ <b>" + eur(e.heatWinter + e.elec) + "</b>/mo in winter" + (SRC_TAG[e.src] ? ' <small class="bsrc">' + SRC_TAG[e.src] + "</small>" : ""));
+      else if (e.src === "stove") bits.push("Stove heating");
     }
     if (l.near && l.near.g) bits.push(ICON.basket + esc(l.near.g[0]) + " <b>" + dist(l.near.g[1]) + "</b>");
     return bits.length ? '<div class="dmeta">' + bits.map(function (b) { return "<span>" + b + "</span>"; }).join("") + "</div>" : "";

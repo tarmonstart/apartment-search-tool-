@@ -539,6 +539,7 @@ svg.ext { width: 13px; height: 13px; }
 .bills[open] > summary::after { transform: rotate(-135deg) translateY(-1px); }
 .bills > summary b { color: var(--ink); font-weight: 600; }
 .bills > summary:focus-visible { outline: 2px solid var(--accent, #0F4C4A); outline-offset: 2px; }
+.bsrc { font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--faint); margin-left: 2px; }
 .bills-more { text-align: left; margin: 6px 0 2px; padding: 10px 12px; border-radius: 10px; background: rgba(15, 76, 74, 0.06); display: grid; gap: 6px; line-height: 1.45; }
 .bills-more p { margin: 0; }
 .bills-more b { color: var(--ink); font-weight: 600; }

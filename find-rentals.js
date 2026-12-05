@@ -37,6 +37,9 @@ const { loadUserState, saveUserState, spreadVerdicts, countVerdicts } = require(
 const { writeHTML, writeCSV } = require("./lib/report");
 const { loadPois, attachNearest } = require("./lib/pois");
 const { loadEnergy, attachEnergy } = require("./lib/energy");
+const { loadCerts } = require("./lib/certs");
+const { loadRsWinter } = require("./lib/rsmonthly");
+const { loadBuildings } = require("./lib/buildings");
 const { roomRentalHit } = require("./lib/detect");
 
 const ARGS = new Set(process.argv.slice(2));
@@ -276,13 +279,22 @@ async function collectAll() {
   // Rīgas siltums' tariff, electricity as an estimate. See lib/energy.js.
   let energyMeta = null;
   if (!CONFIG.energy || CONFIG.energy.enabled !== false) {
-    const energy = await loadEnergy(ROOT, CONFIG.energy || {}, { log, network: !REPORT_ONLY });
-    const st = attachEnergy(list, energy, CONFIG.energy || {});
-    log(`  heating estimate for ${st.matched} flats · ${st.own} heated by gas / electricity in the flat · ${st.none} not in the city's data`);
+    const ec = CONFIG.energy || {}, net = { log, network: !REPORT_ONLY };
+    // best first: the building's measured use (city data), last winter's meters
+    // (Rīgas siltums), its energy certificate, then typical for its age and walls
+    // (cadastre). See lib/energy.js.
+    const energy = await loadEnergy(ROOT, ec, net);
+    const certs = ec.certificates === false ? null : await loadCerts(ROOT, ec, net);
+    const rs = ec.meters === false ? null : await loadRsWinter(ROOT, ec, net);
+    const buildings = ec.cadastre === false ? null : await loadBuildings(ROOT, ec, net);
+    const st = attachEnergy(list, { energy, certs, rs, buildings }, ec);
+    log(`  heating cost for ${st.matched + st.gas + st.electric} of ${list.length} flats: ${st.city} measured · ${st.meter} last winter's meters · ` +
+      `${st.cert} certificate · ${st.typical} typical for the building · ${st.gas + st.electric} own gas/electric · ${st.stove} stove · ${st.none} unknown`);
     if (energy) energyMeta = {
       heatEurMwh: energy.tariff.eurMwh,
       heatVat: (CONFIG.energy && CONFIG.energy.heatVat != null) ? CONFIG.energy.heatVat : 0.12,
       elecEurKwh: (CONFIG.energy && CONFIG.energy.electricityEurKwh) || 0.2415,
+      gasEurKwh: (CONFIG.energy && CONFIG.energy.gasEurKwh) || 0.081,
       dataModified: energy.modified ? String(energy.modified).slice(0, 10) : null,
     };
   }

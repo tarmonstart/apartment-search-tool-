@@ -88,6 +88,12 @@
     "heatTariffEurMwh": 96.33,
     "heatVat": 0.12,
     "electricityEurKwh": 0.2415,
+    "gasEurKwh": 0.081,
+    "gasBoilerEfficiency": 0.9,
+    "certificates": true,
+    "meters": true,
+    "cadastre": true,
+    "_sources": "Best first, per flat: (1) the building's measured heat use, 3–5 year average (Rīga open data); (2) last winter's metered heat for the building (Rīgas siltums monthly tables, Dec–Feb, incl. hot water) ÷ its flats' floor area (cadastre); (3) the building's energy certificate (BIS register, data.gov.lv, CC0); (4) typical for a building of its age and walls — the median of the measured buildings like it (cadastre: VZD open data). Flats that heat themselves (the ad, or the cadastre's 'local heating') get gas at gasEurKwh ÷ gasBoilerEfficiency (Eurostat 2026-S1 household price for Latvia) or electricity. Set certificates / meters / cadastre to false to skip a source. Caches: state/certs.json (14 days), state/rs.json (per winter), state/buildings.json (30 days; the cadastre download is ≈280 MB).",
     "_note": "Heating per flat = the building's measured heat use (kWh/m² a year, Rīga open data 'Rīgas daudzdzīvokļu māju apkures energoefektivitātes rādītāji', data.gov.lv, CC BY 4.0) × the flat's m² × Rīgas siltums' tariff (read from rs.lv each run; heatTariffEurMwh is only the fallback, excl. VAT) + 12% VAT. Hot water is not included. Electricity is an estimate: 130–230 kWh a month by flat size (national average 178, CSP 2025) at electricityEurKwh (Eurostat 2026-S1 household price for Latvia, all-in). Cached in state/energy.json."
   },
   "pois": {
