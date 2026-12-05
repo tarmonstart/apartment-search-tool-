@@ -665,6 +665,31 @@ svg.ext { width: 13px; height: 13px; }
 .drop:not([hidden]) ~ .toast { bottom: auto; top: calc(58px + env(safe-area-inset-top)); }
 #swipeBtn .badge { margin-left: 6px; }
 
+/* --------------------------------------------------------------- contact */
+.contactbtn { border: 0; background: none; padding: 6px 2px; min-height: 32px; color: var(--ink); font: inherit; font-size: 12px; letter-spacing: .08em;
+  text-transform: uppercase; display: inline-flex; align-items: center; gap: 5px; cursor: pointer; border-bottom: 1px solid var(--gilt); }
+.contactbtn .ic { width: 15px; height: 15px; }
+.pill.done { left: 50%; transform: translateX(-50%); top: 18%; background: #3F8A4A; color: #FFFFFF; }
+.ct .sheet-card { max-height: 94vh; }
+.ct-for { margin: 6px 0 2px; font: 500 20px/1.2 var(--serif); color: var(--ink); }
+.ct-who { margin: 0 0 8px; font-size: 14px; line-height: 1.5; color: var(--muted); }
+.ct-who a { color: var(--ink); }
+.ct-done { margin: 0 0 8px; font-size: 13px; color: #2F6B3A; }
+.ct-hint { font-size: 12px; color: var(--faint); text-transform: none; letter-spacing: 0; font-weight: 400; }
+.ct-in { width: 100%; box-sizing: border-box; font: 15px/1.45 var(--sans); color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 0; padding: 10px 12px; }
+textarea.ct-in { resize: vertical; min-height: 180px; }
+.ct-in:focus { outline: 2px solid var(--accent); outline-offset: 0; }
+.ct-acts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 12px 0 6px; }
+.ct-acts .btn { min-height: 46px; }
+.ct-acts .btn.primary { grid-column: 1 / -1; }
+.ct-edit { margin: 6px 0; font-size: 13px; }
+.ct-tpl { border-top: 1px solid var(--line); margin-top: 8px; padding-top: 10px; display: grid; gap: 4px; }
+.ct-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.ct-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 8px; }
+.ct-chips .chip { font-size: 12px; text-transform: none; letter-spacing: 0; }
+.ct-tpl-acts { display: flex; gap: 8px; }
+.ct-tpl-acts .btn { flex: 1; min-height: 44px; }
+
 /* ----------------------------------------------------------------- toast */
 .toast {
   position: fixed;

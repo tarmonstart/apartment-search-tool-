@@ -236,6 +236,7 @@
     sort: '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4v16M3.5 7.5 7 4l3.5 3.5M17 20V4M13.5 16.5 17 20l3.5-3.5"/></svg>',
     ext: '<svg class="ic ext" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8"/></svg>',
     user: '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20c1.4-3.6 4.2-5.4 7.5-5.4s6.1 1.8 7.5 5.4"/></svg>',
+    mail: '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3.5 6.5l8.5 6.5 8.5-6.5"/></svg>',
     up: '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg>',
     left: '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>',
     right: '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>',
@@ -343,7 +344,8 @@
     var seen = !v && seenOf(l);
     return '<article class="card' + (v ? " is-" + v : "") + (seen ? " is-seen" : "") + '" data-id="' + esc(l.id) + '">' +
       deckHTML(l, size, false,
-        (seen ? '<span class="pill seen">Viewed</span>' : l.isNew ? '<span class="pill new">New</span>' : "") +
+        (contactedOf(l) ? '<span class="pill done">Contacted ' + esc(shortDate(contactedOf(l))) + "</span>"
+          : seen ? '<span class="pill seen">Viewed</span>' : l.isNew ? '<span class="pill new">New</span>' : "") +
         (nSites > 1 ? '<span class="pill multi" title="The same flat on several sites">' + nSites + " sites</span>" : "")) +
       '<div class="info">' +
         '<div class="row1"><span class="price">' + (l.price == null ? "—" : esc(l.price) + " €") + "</span>" +
@@ -356,7 +358,7 @@
         billsHTML(l) +
         (tags.length ? '<div class="tags">' + tags.join("") + "</div>" : "") +
         (l.description ? '<p class="desc">' + esc(l.description) + "</p>" : "") +
-        '<div class="links">' + links.map(function (a) {
+        '<div class="links">' + '<button class="contactbtn" type="button">' + ICON.mail + "Contact</button>" + links.map(function (a) {
           return '<a href="' + esc(safeUrl(a.url)) + '" target="_blank" rel="noopener">' + esc(a.label) + ICON.ext + "</a>";
         }).join("") +
           (v ? "" : '<button class="seentoggle" type="button">' + (seen ? "mark unviewed" : "mark viewed") + "</button>") +
@@ -1107,6 +1109,7 @@
       else markSeen(l);
       return;
     }
+    if (e.target.closest(".contactbtn")) { if (l) openContact(l); return; }
     var a = e.target.closest(".links a");
     if (a) { markSeen(l); return; }
     var dk = e.target.closest(".deck");
@@ -1132,6 +1135,219 @@
   });
 
   $("#mapBtn").addEventListener("click", function () { openMap(null); });
+
+
+  // ------------------------------------------------------------- contacting
+  // A message to the owner or agent from your own template, filled in for
+  // the flat: {hello} {address} {price} {details} {link} {site} {bills} …
+  // Where the site publishes a contact (varianti, arcoreal, latio) it goes out
+  // with Gmail, the mail app, WhatsApp or SMS; ss.lv, pp.lv and reklama.lv
+  // hide theirs, so there it is copied and the ad opened to paste it into the
+  // site's own message form. The template and the "contacted" marks are kept
+  // in this browser and, signed in, in your account.
+  var TPL_PRESETS = {
+    en: {
+      subject: "Flat for rent: {address}, {price}",
+      body: "{hello}\n\nI saw your ad on {site} for the flat at {address} ({details}) for {price} a month:\n{link}\n\n" +
+        "Is it still available? I would like to come and see it. When would suit you?\n\nA few questions:\n" +
+        "– Roughly what do the utilities come to in winter?\n– Is it possible to declare residence there?\n– From when could I move in?\n\n" +
+        "Best regards,\n{name}\n{phone}",
+    },
+    lv: {
+      subject: "Dzīvokļa īre: {address}, {price}",
+      body: "{hello}\n\nRedzēju Jūsu sludinājumu {site}: dzīvoklis {address} ({details}) par {price} mēnesī.\n{link}\n\n" +
+        "Vai tas vēl ir pieejams? Vēlētos to apskatīt. Kad Jums būtu ērti?\n\nDaži jautājumi:\n" +
+        "– Cik ziemā aptuveni ir komunālie maksājumi?\n– Vai ir iespējams deklarēties?\n– No kura datuma var ievākties?\n\n" +
+        "Ar cieņu\n{name}\n{phone}",
+    },
+    ru: {
+      subject: "Аренда квартиры: {address}, {price}",
+      body: "{hello}\n\nУвидел(а) ваше объявление на {site}: квартира {address} ({details}) за {price} в месяц.\n{link}\n\n" +
+        "Она ещё свободна? Хотел(а) бы посмотреть. Когда вам удобно?\n\nНесколько вопросов:\n" +
+        "– Сколько примерно коммунальные платежи зимой?\n– Можно ли задекларироваться?\n– С какого числа можно заехать?\n\n" +
+        "С уважением,\n{name}\n{phone}",
+    },
+  };
+  var HELLO = { en: ["Hello,", "Hello {n},"], lv: ["Labdien!", "Labdien, {n}!"], ru: ["Здравствуйте!", "Здравствуйте, {n}!"] };
+  var DETAILS = {
+    en: function (l) { return [l.rooms != null ? roomsTxt(l.rooms) : "", l.area != null ? l.area + " m²" : "", l.floor ? "floor " + l.floor : ""]; },
+    lv: function (l) { return [l.rooms != null ? l.rooms + (l.rooms === 1 ? " istaba" : " istabas") : "", l.area != null ? l.area + " m²" : "", l.floor ? l.floor + ". stāvs" : ""]; },
+    ru: function (l) { return [l.rooms != null ? l.rooms + " комн." : "", l.area != null ? l.area + " м²" : "", l.floor ? "этаж " + l.floor : ""]; },
+  };
+  var PLACEHOLDERS = ["hello", "address", "price", "details", "link", "site", "bills", "rooms", "area", "floor", "district", "contact", "name", "phone"];
+  var LS_TPL = "rr2.tpl", LS_CONTACTED = "rr2.contacted";
+  var tpl = Object.assign({ lang: "en", name: "", phone: "", t: 0 }, TPL_PRESETS.en, load(LS_TPL, {}) || {});
+  var contacted = load(LS_CONTACTED, {}) || {};
+
+  function contactedOf(l) {
+    var ids = idsOf(l);
+    for (var i = 0; i < ids.length; i++) if (contacted[ids[i]]) return contacted[ids[i]];
+    return null;
+  }
+  function markContacted(l) {
+    var d = new Date().toISOString().slice(0, 10);
+    idsOf(l).forEach(function (i) { contacted[i] = d; cloudContacted(i, d); });
+    save(LS_CONTACTED, contacted);
+    markSeen(l);
+    setTimeout(function () { repaintCard(l); }, 0);
+  }
+  function shortDate(d) {
+    var x = new Date(d + "T12:00:00");
+    return isNaN(x) ? d : x.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+  }
+
+  function fillVals(l) {
+    var lang = TPL_PRESETS[tpl.lang] ? tpl.lang : "en";
+    var c = l.ct || {}, e = l.en;
+    var first = c.n ? c.n.split(" ")[0] : "";
+    return {
+      hello: first ? HELLO[lang][1].replace("{n}", first) : HELLO[lang][0],
+      address: (l.street || "") + (l.district && l.district !== "Rīga" ? ", " + l.district : ""),
+      district: l.district || "",
+      price: l.price != null ? l.price + " €" : "",
+      rooms: l.rooms != null ? String(l.rooms) : "",
+      area: l.area != null ? l.area + " m²" : "",
+      floor: l.floor || "",
+      details: DETAILS[lang](l).filter(Boolean).join(", "),
+      link: l.url || "",
+      site: l.source || "",
+      bills: e && e.heatWinter != null && l.utilities !== "included" ? "≈ €" + Math.round(e.heatWinter + e.elec) : "",
+      contact: c.n || "",
+      name: tpl.name || "",
+      phone: tpl.phone || "",
+    };
+  }
+  // fill, then tidy what an empty value leaves behind: "()", " ,", blank tails
+  function fillTpl(s, v) {
+    return String(s || "")
+      .replace(/\{(\w+)\}/g, function (m, k) { return Object.prototype.hasOwnProperty.call(v, k) ? v[k] : m; })
+      .replace(/\(\s*\)/g, "")
+      .replace(/[ \t]+([,.)!?])/g, "$1")
+      .replace(/[ \t]{2,}/g, " ")
+      .replace(/\n{3,}/g, "\n\n")
+      .replace(/\s+$/, "");
+  }
+
+  // copy without leaving the click (a promise would lose the right to open a tab)
+  function copyText(s) {
+    var ta = document.createElement("textarea");
+    ta.value = s; ta.setAttribute("readonly", ""); ta.style.position = "fixed"; ta.style.opacity = "0";
+    document.body.appendChild(ta); ta.select();
+    var ok = false;
+    try { ok = document.execCommand("copy"); } catch (e) {}
+    document.body.removeChild(ta);
+    if (!ok && navigator.clipboard) { navigator.clipboard.writeText(s).catch(function () {}); ok = true; }
+    return ok;
+  }
+
+  var ctL = null;
+  function ctBtn(a, label, primary) {
+    return '<button type="button" class="btn' + (primary ? " primary" : " ghost") + '" data-a="' + a + '">' + label + "</button>";
+  }
+  function paintContact() {
+    var l = ctL, c = l.ct || {}, v = fillVals(l);
+    $("#ctFor").textContent = [(l.street || "no address") + (l.district && l.district !== "Rīga" ? ", " + l.district : ""),
+      l.price != null ? l.price + " €" : "", l.source].filter(Boolean).join(" · ");
+    var who = [];
+    if (c.n) who.push("<b>" + esc(c.n) + "</b>");
+    if (c.e) who.push('<a href="mailto:' + esc(c.e) + '">' + esc(c.e) + "</a>");
+    if (c.p) who.push('<a href="tel:' + esc(c.p.replace(/\s/g, "")) + '">' + esc(c.p) + "</a>");
+    $("#ctWho").innerHTML = who.length ? who.join(" · ")
+      : esc(l.source) + " doesn’t show the owner’s email or phone. Copy the message, then paste it into the ad’s own “write to the advertiser” form.";
+    var acts = [];
+    if (c.e) acts.push(ctBtn("gmail", "Send with Gmail", true));
+    else if (c.p) acts.push(ctBtn("wa", "WhatsApp", true));
+    else acts.push(ctBtn("copyopen", "Copy &amp; open the ad", true));
+    acts.push(ctBtn("copy", "Copy text"));
+    if (c.e) acts.push(ctBtn("mail", "Mail app"));
+    if (c.e && c.p) acts.push(ctBtn("wa", "WhatsApp"));
+    if (c.p) { acts.push(ctBtn("sms", "SMS")); acts.push(ctBtn("call", "Call")); }
+    acts.push(ctBtn("open", "Open the ad"));
+    $("#ctActs").innerHTML = acts.join("");
+    $("#ctSubject").value = fillTpl(tpl.subject, v);
+    $("#ctBody").value = fillTpl(tpl.body, v);
+    $("#ctSubjectRow").hidden = !c.e;
+    var ctd = contactedOf(l);
+    $("#ctDone").hidden = !ctd;
+    if (ctd) $("#ctDone").textContent = "You contacted them on " + shortDate(ctd) + ".";
+  }
+  function openContact(l) {
+    ctL = l;
+    paintContact();
+    showTplEditor(!tpl.t); // the first time: set the template up once
+    if ($("#ctSheet").hidden) overlayOpened("contact");
+    $("#ctSheet").hidden = false;
+    document.body.classList.add("noscroll");
+  }
+  function closeContact(fromHistory) {
+    if ($("#ctSheet").hidden) return;
+    $("#ctSheet").hidden = true;
+    document.body.classList.remove("noscroll");
+    if (fromHistory !== true) overlayClosedByUI("contact");
+  }
+  CLOSERS.contact = closeContact;
+
+  $("#ctActs").addEventListener("click", function (e) {
+    var b = e.target.closest("button[data-a]"); if (!b || !ctL) return;
+    var a = b.dataset.a, c = ctL.ct || {}, su = $("#ctSubject").value, body = $("#ctBody").value;
+    var enc = encodeURIComponent, digits = (c.p || "").replace(/\D/g, "");
+    if (a === "copy" || a === "copyopen") toast(copyText(body) ? "Message copied" : "Copy failed: select the text and copy it");
+    if (a === "copyopen" || a === "open") window.open(safeUrl(ctL.url), "_blank", "noopener");
+    if (a === "gmail") window.open("https://mail.google.com/mail/?view=cm&fs=1&to=" + enc(c.e || "") + "&su=" + enc(su) + "&body=" + enc(body), "_blank", "noopener");
+    if (a === "mail") location.href = "mailto:" + enc(c.e || "") + "?subject=" + enc(su) + "&body=" + enc(body);
+    if (a === "wa") window.open("https://wa.me/" + digits + "?text=" + enc(body), "_blank", "noopener");
+    if (a === "sms") location.href = "sms:+" + digits + "?&body=" + enc(body);
+    if (a === "call") location.href = "tel:+" + digits;
+    if (a === "open") markSeen(ctL);
+    else { markContacted(ctL); $("#ctDone").hidden = false; $("#ctDone").textContent = "Marked as contacted today."; }
+  });
+
+  // --- the template editor
+  var tplFocus = null;
+  function showTplEditor(on) {
+    $("#ctTpl").hidden = !on;
+    $("#ctEdit").setAttribute("aria-expanded", on ? "true" : "false");
+    if (!on) return;
+    $("#tplName").value = tpl.name || "";
+    $("#tplPhone").value = tpl.phone || "";
+    $("#tplSubject").value = tpl.subject;
+    $("#tplBody").value = tpl.body;
+    $$("#ctLang button").forEach(function (x) { x.classList.toggle("on", x.dataset.v === tpl.lang); });
+  }
+  $("#ctEdit").addEventListener("click", function () { showTplEditor($("#ctTpl").hidden); });
+  $("#ctLang").addEventListener("click", function (e) {
+    var b = e.target.closest("button[data-v]"); if (!b) return;
+    var lang = b.dataset.v, p = TPL_PRESETS[lang];
+    if ($("#tplBody").value !== TPL_PRESETS[tpl.lang].body && $("#tplBody").value.trim() &&
+        !confirm("Replace your message with the " + b.textContent + " template?")) return;
+    tpl.lang = lang;
+    $("#tplSubject").value = p.subject;
+    $("#tplBody").value = p.body;
+    $$("#ctLang button").forEach(function (x) { x.classList.toggle("on", x === b); });
+  });
+  $("#tplChips").innerHTML = PLACEHOLDERS.map(function (k) { return '<button type="button" class="chip" data-k="' + k + '">{' + k + "}</button>"; }).join("");
+  ["#tplSubject", "#tplBody"].forEach(function (s) { $(s).addEventListener("focus", function () { tplFocus = $(s); }); });
+  $("#tplChips").addEventListener("click", function (e) {
+    var b = e.target.closest("button[data-k]"); if (!b) return;
+    var f = tplFocus || $("#tplBody"), t = "{" + b.dataset.k + "}";
+    var at = f.selectionStart != null ? f.selectionStart : f.value.length, to = f.selectionEnd != null ? f.selectionEnd : at;
+    f.value = f.value.slice(0, at) + t + f.value.slice(to);
+    f.focus(); f.selectionStart = f.selectionEnd = at + t.length;
+  });
+  $("#tplReset").addEventListener("click", function () {
+    var p = TPL_PRESETS[tpl.lang] || TPL_PRESETS.en;
+    $("#tplSubject").value = p.subject; $("#tplBody").value = p.body;
+  });
+  $("#tplSave").addEventListener("click", function () {
+    tpl = { lang: tpl.lang, name: $("#tplName").value.trim(), phone: $("#tplPhone").value.trim(),
+            subject: $("#tplSubject").value, body: $("#tplBody").value, t: Date.now() };
+    save(LS_TPL, tpl);
+    cloudTpl(tpl);
+    showTplEditor(false);
+    if (ctL) paintContact();
+    toast("Template saved");
+  });
+  $("#ctSheet").addEventListener("click", function (e) { if (e.target.closest("[data-cclose]")) closeContact(); });
 
   // ------------------------------------------------------------ swipe mode
   // The unviewed flats one at a time, full screen: swipe right (or ♥) to like,
@@ -1351,6 +1567,7 @@
       if (!lb.hidden) closeLB();
       else if (!$("#map").hidden) { if (drawArmed) disarmDraw(); else closeMap(); }
       else if (!sheet.hidden) closeSheet();
+      else if (!$("#ctSheet").hidden) closeContact();
     }
     if (!lb.hidden && (e.key === "ArrowRight" || e.key === "ArrowLeft")) stepDeck(lbDeck, e.key === "ArrowRight" ? 1 : -1);
   });
@@ -1397,7 +1614,9 @@
   // page simply keeps using this browser's storage, as before.
   var FB = META.firebase || null;
   var cloud = { user: null, ref: null, unsub: null };
-  var outPile = {}, outSeen = {}, outTimer = null;
+  var outPile = {}, outSeen = {}, outContacted = {}, outTimer = null;
+  function cloudContacted(id, d) { if (!cloud.ref) return; outContacted[id] = d; flushSoon(); }
+  function cloudTpl(t) { if (!cloud.ref) return; cloud.ref.set({ tpl: t }, { merge: true }).catch(function () {}); }
   function cloudPile(id, v) { if (!cloud.ref) return; outPile[id] = v; flushSoon(); }
   function cloudSeen(id, v) { if (!cloud.ref) return; outSeen[id] = v; flushSoon(); }
   function flushSoon() { clearTimeout(outTimer); outTimer = setTimeout(flushCloud, 500); }
@@ -1406,7 +1625,8 @@
     var body = { updated: firebase.firestore.FieldValue.serverTimestamp() };
     if (Object.keys(outPile).length) body.pile = outPile;
     if (Object.keys(outSeen).length) body.seen = outSeen;
-    outPile = {}; outSeen = {};
+    if (Object.keys(outContacted).length) body.contacted = outContacted;
+    outPile = {}; outSeen = {}; outContacted = {};
     // merge:true merges the nested maps key by key, so two devices never
     // overwrite each other's other votes
     cloud.ref.set(body, { merge: true }).catch(function (e) { paintSync("Sync error: " + (e && e.code || e)); });
@@ -1424,6 +1644,10 @@
       if (rs[id] && !visited.has(id)) { visited.add(id); changed = true; }
       else if (!rs[id] && visited.has(id)) { visited.delete(id); changed = true; }
     }
+    var rc = (d && d.contacted) || {}, cch = false;
+    for (id in rc) if (rc[id] && contacted[id] !== rc[id]) { contacted[id] = rc[id]; cch = true; }
+    if (cch) { save(LS_CONTACTED, contacted); changed = true; }
+    if (d && d.tpl && d.tpl.body && (d.tpl.t || 0) > (tpl.t || 0)) { tpl = Object.assign({}, tpl, d.tpl); save(LS_TPL, tpl); }
     if (changed) {
       save(LS_PILE, pile); save(LS_CLEARED, Array.from(cleared)); save(LS_SEEN, Array.from(visited));
       render(true);
@@ -1460,6 +1684,9 @@
       var rp = d.pile || {}, rs = d.seen || {}, up = { pile: {}, seen: {} }, n = 0;
       Object.keys(pile).forEach(function (id) { if (!(id in rp)) { up.pile[id] = pile[id] === "maybe" ? "like" : pile[id]; n++; } });
       visited.forEach(function (id) { if (!(id in rs)) { up.seen[id] = true; n++; } });
+      var rc = d.contacted || {};
+      Object.keys(contacted).forEach(function (id) { if (!(id in rc)) { (up.contacted = up.contacted || {})[id] = contacted[id]; n++; } });
+      if (tpl.t && (!d.tpl || (d.tpl.t || 0) < tpl.t)) { up.tpl = tpl; n++; }
       return n ? cloud.ref.set(up, { merge: true }) : null;
     }).then(function () {
       cloud.unsub = cloud.ref.onSnapshot(function (snap) {

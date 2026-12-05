@@ -216,6 +216,11 @@ async function collectAll() {
         log(`\n  reading ${arc.length} arcoreal.lv ads for their full photo galleries…`);
         await arcoreal.enrichAll(arc, { concurrency: 3, delayMs: CONFIG.requestDelayMs || 500, log });
       }
+      const lat = list.filter((l) => l.source === "latio.lv");
+      if (lat.length) {
+        log(`\n  reading ${lat.length} latio.lv ads for the agent's contact…`);
+        await latio.enrichAll(lat, { concurrency: 3, delayMs: CONFIG.requestDelayMs || 500, log });
+      }
     } else {
       log("\n  --fast: skipping the deep reads (no dates, shallow galleries)");
     }

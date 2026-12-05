@@ -105,6 +105,16 @@ free, with your PC switched off.
   *Efficient building (A–D)*. Caches: `state/energy.json`, `state/certs.json`,
   `state/rs.json`, `state/buildings.json` (the cadastre is a ≈280 MB download, monthly; the
   workflow installs `pdftotext` for the meter tables). Settings under `energy` in `config.json`.
+- **Contact** (on every card): a message to the owner or agent from **your own template**,
+  filled in for that flat — `{hello}` (greets the agent by first name where known),
+  `{address}`, `{price}`, `{details}` (rooms, m², floor), `{link}`, `{site}`, `{bills}`,
+  `{name}`, `{phone}` and more; English, Latvian and Russian presets, edit freely. Where the
+  site publishes a contact — varianti.lv (owner/agent from its API), arcoreal.lv and latio.lv
+  (the agent on the ad page) — *Send with Gmail* opens Gmail's compose window with the
+  address, subject and text filled in; also the mail app, WhatsApp, SMS and call. ss.lv, pp.lv
+  and reklama.lv hide contacts, so there it is *Copy & open the ad*: paste it into the ad's
+  own message form. Sending marks the card *Contacted* with the date. The template and the
+  marks sync with your account when signed in.
 - **Swipe mode** (the stacked-cards button in the header, with the count of new flats):
   the unviewed flats one at a time, full screen. Swipe right or ♥ to like, left or ✕ to
   pass, tap the photo's right or left side to step through photos, ↗ opens the ad. Flats
@@ -219,6 +229,7 @@ lib/energy.js            heating + electricity per flat: the sources below, best
 lib/certs.js             energy-certificate register (BIS)
 lib/rsmonthly.js         Rīgas siltums' monthly meter tables (PDF → text)
 lib/buildings.js         Rīga's buildings from the cadastre: year, walls, floors, area, heating type
+lib/contact.js           the owner's / agent's email and phone, where a site publishes them
 lib/sources/sslv.js      ss.lv listing tables + per-ad deep read + galleries
 lib/sources/city24.js    city24 search API
 lib/sources/pplv.js      pp.lv apipub API
