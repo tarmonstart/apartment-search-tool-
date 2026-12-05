@@ -35,7 +35,10 @@ jobs:
 
       # pdftotext reads Rīgas siltums' monthly meter tables (lib/rsmonthly.js)
       - name: Install pdftotext
-        run: sudo apt-get install -y --no-install-recommends poppler-utils >/dev/null || echo "no pdftotext: meter tables skipped"
+        run: |
+          sudo apt-get install -y --no-install-recommends poppler-utils >/dev/null 2>&1 ||
+            (sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends poppler-utils >/dev/null) ||
+            echo "pdftotext unavailable - the meter tables are skipped this run"
 
       - name: Scrape every source and build the report
         run: node find-rentals.js
