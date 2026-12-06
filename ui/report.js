@@ -143,7 +143,10 @@
     return EN && l.area ? l.area * 120 * EN.heatEurMwh / 1000 * (1 + EN.heatVat) * 0.177 : 0;
   }
   DATA.forEach(function (l) {
-    l._hay = fold([l.street, l.district, l.title, l.description, l.source].join(" "));
+    // the search also knows every ad link and id merged into this card, so a
+    // pasted link finds the flat even when a newer re-post is the one shown
+    l._hay = fold([l.street, l.district, l.title, l.description, l.source, l.url]
+      .concat(l.ids || [l.id], (l.alts || []).map(function (a) { return a.url; })).join(" "));
     l._fresh = Date.parse(l.firstSeen || l.date || 0) || 0;
     var e = l.en;
     l._bills = !e ? 0 : (l.utilities === "included" ? 0 : e.heatWinter != null ? e.heatWinter : typicalHeat(l)) + (e.elec || 0);
@@ -451,10 +454,18 @@
     var n = activeCount(), b = $("#filterCount");
     b.hidden = !n; b.textContent = n;
   }
+  var TAB_TXT = { todo: "Unviewed", seen: "Viewed", like: "Liked", discard: "Disliked" };
   function paintEmpty() {
     var e = $("#empty");
     if (rows.length) { e.hidden = true; return; }
     e.hidden = false;
+    // nothing in this tab, but the filters / search match flats in another one
+    var elsewhere = ["todo", "seen", "like", "discard"].filter(function (t) { return t !== tab && counts[t] > 0; });
+    if (elsewhere.length && (F.q || filtered.length <= 50)) {
+      e.innerHTML = "<b>Not in " + TAB_TXT[tab] + ".</b>" + (F.q ? "“" + esc(F.q) + "” " : "These filters ") + "match flats in " +
+        elsewhere.map(function (t) { return '<button type="button" class="link" data-goto="' + t + '">' + TAB_TXT[t] + " (" + counts[t] + ")</button>"; }).join(", ") + ".";
+      return;
+    }
     e.innerHTML = tab === "todo"
       ? (filtered.length ? "<b>All caught up.</b>New flats arrive twice a day." : "<b>No matches.</b>Try loosening the filters.")
       : tab === "seen" ? "Nothing viewed but undecided with these filters. A flat lands here when you open its photos, its ad or its map pin."
@@ -1135,6 +1146,11 @@
   });
 
   $("#mapBtn").addEventListener("click", function () { openMap(null); });
+  $("#empty").addEventListener("click", function (e) {
+    var b = e.target.closest("[data-goto]"); if (!b) return;
+    var t = document.querySelector('.tab[data-tab="' + b.dataset.goto + '"]');
+    if (t) t.click();
+  });
 
 
   // ------------------------------------------------------------- contacting
